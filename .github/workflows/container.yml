@@ -12,7 +12,7 @@ jobs:
       - name: Check the image, frontend and multiplayer server
         run: |
           docker run -d -p 127.0.0.1:8000:8000 --name lab blackbox
-          curl --retry 10 --retry-connrefused -fsS http://127.0.0.1:8000/healthz
+          curl --retry 10 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:8000/healthz
           curl -fsS http://127.0.0.1:8000/ | grep 'BlackBox'
           docker cp scripts/load_test.py lab:/tmp/load_test.py
           docker exec lab python /tmp/load_test.py

@@ -1,10 +1,14 @@
-import asyncio, time, os
+import asyncio
+import os
+import time
 from contextlib import AsyncExitStack
+
 from fastapi import WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
-from .protocol import Message
-from .room_manager import rooms, join, check, Error
+
 from .game_engine import dispatch, tick
+from .protocol import Message
+from .room_manager import Error, check, join, rooms
 from .views import view
 
 connections = {}
@@ -97,7 +101,7 @@ async def heartbeat():
 
 async def socket(ws: WebSocket, code: str):
     origin = ws.headers.get("origin")
-    if origin not in (
+    if not origin or origin not in (
         os.getenv("PUBLIC_ORIGIN") or "https://" + ws.headers["host"],
         "http://" + ws.headers["host"]
         if ws.url.scheme == "ws" and not os.getenv("PUBLIC_ORIGIN")
@@ -140,6 +144,7 @@ async def socket(ws: WebSocket, code: str):
                     connections[p.id] = (ws, q)
                     task = asyncio.create_task(writer(ws, q))
                     p.connected = True
+                    p.disconnected_at = 0
                     p.connected_at = time.monotonic()
                     send(
                         p,
@@ -165,7 +170,7 @@ async def socket(ws: WebSocket, code: str):
                     and b.id in connections
                 ):
                     victim = connections[b.id][0]
-                    await victim.close(code=4003)
+                    asyncio.create_task(victim.close(code=4003))
                 if err:
                     send(
                         p,

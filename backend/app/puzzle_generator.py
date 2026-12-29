@@ -1,9 +1,10 @@
-from .machines import Card, rules
-from random import Random
-from itertools import product
-from functools import lru_cache
-from dataclasses import dataclass
 import logging
+from dataclasses import dataclass
+from functools import lru_cache
+from itertools import product
+from random import Random
+
+from .machines import Card, rules
 
 # symbols, families, cards, credits, duration, survivors, one-test limit
 levels = {

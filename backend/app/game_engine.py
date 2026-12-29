@@ -1,4 +1,13 @@
+import time
 from collections import Counter
+from random import SystemRandom
+
+from .machines import SYMBOLS
+from .models import Experiment, Round, Team
+from .puzzle_generator import generate, levels
+from .room_manager import Error, check, participants
+from .scoring import score
+from .tournament import assign
 
 
 def majority(votes, eligible):
@@ -7,23 +16,19 @@ def majority(votes, eligible):
     return threshold, next((k for k, n in counts.items() if n >= threshold), None)
 
 
-from .models import Team, Experiment, Round
-from .puzzle_generator import generate, levels
-from .machines import SYMBOLS
-from .room_manager import check, Error
-from .tournament import assign
-from .room_manager import participants
-from .scoring import score
-from random import SystemRandom
-import time
-
-
 def eligible(r, t, now):
     return [
         i
         for i in t.ids
         if r.players[i].connected or now - r.players[i].disconnected_at < 15
     ]
+
+
+def solo(r, now=time.monotonic, rng=SystemRandom()):
+    p = r.players[r.host]
+    p.team = "Practice"
+    r.teams = {p.team: Team(p.team, [p.id])}
+    countdown(r, now(), rng)
 
 
 def countdown(r, now, rng):
@@ -40,6 +45,7 @@ def countdown(r, now, rng):
         )
         t.credits = levels[level][3]
         t.log.clear()
+        t.suggestions.clear()
         t.shared.clear()
         t.marks.clear()
         t.votes.clear()
@@ -164,6 +170,7 @@ def act(r, p, m, now, rng):
         countdown(r, now, rng)
         return "GAME_STARTED"
     if a == "PLAYER_READY" and s == "LOBBY":
+        check(p.id in participants(r))
         p.ready = not p.ready
         return "ROOM_UPDATED"
     if a == "START_GAME" and s == "LOBBY":
@@ -193,8 +200,11 @@ def act(r, p, m, now, rng):
         r.teams = {}
         r.round = None
         for q in r.players.values():
+            q.awards = dict.fromkeys(q.awards, 0)
             q.ready = False
             q.team = ""
+        if r.settings.mode == "solo":
+            solo(r, lambda: now, rng)
         return "ROOM_UPDATED"
     check(s == "ACTIVE" and now < r.round.ends_at and t and not t.choice)
     h = t.puzzle
@@ -204,9 +214,15 @@ def act(r, p, m, now, rng):
             key
             in [str(i) for i in range(len(h.clues)) if t.ids[i % len(t.ids)] == p.id]
         )
+        if key not in t.shared:
+            p.awards["Messenger"] += 1
         t.shared.add(key)
         return "CLUE_SHARED"
-    if a == "RUN_EXPERIMENT":
+    if a == "SUGGEST_EXPERIMENT" and key:
+        check(key in t.suggestions)
+        t.suggestions[key]["likes"].symmetric_difference_update({p.id})
+        return "EXPERIMENT_SUGGESTED"
+    if a in ("RUN_EXPERIMENT", "SUGGEST_EXPERIMENT"):
         check(b.inputs)
         x = tuple(SYMBOLS.index(i) for i in b.inputs)
         check(max(x) < levels[r.round.difficulty][0])
@@ -216,7 +232,18 @@ def act(r, p, m, now, rng):
             "REPEAT",
         )
         check(t.credits > 0, "EMPTY")
-        t.log.append(Experiment(b.inputs, h.cards[h.truth].run(x), p.name, now))
+        if a == "SUGGEST_EXPERIMENT":
+            t.suggestions[p.id] = dict(inputs=b.inputs, likes=set(), name=p.name)
+            return "EXPERIMENT_SUGGESTED"
+        t.suggestions = {
+            i: item for i, item in t.suggestions.items() if item["inputs"] != b.inputs
+        }
+        live = h.survivors([tuple(SYMBOLS.index(z) for z in e.inputs) for e in t.log])
+        if len({card.run(x) for card in live}) > 1:
+            p.awards["Experimenter"] += 1
+        t.log.append(
+            Experiment(b.inputs, h.cards[h.truth].run(x), p.name, now, p.id, t.name)
+        )
         t.credits -= 1
         return "EXPERIMENT_RESULT"
     check(key in h.cards, "CARD")
@@ -227,6 +254,8 @@ def act(r, p, m, now, rng):
         t.votes[p.id] = key
         _, winner = majority(t.votes, eligible(r, t, now))
         if winner:
+            if winner == h.truth:
+                p.awards["Closer"] += 1
             finish_team(r, t, winner, now)
             return "ROUND_ENDED" if r.status == "ROUND_RESULTS" else "TEAM_LOCKED"
         return "VOTE_UPDATED"
@@ -234,7 +263,18 @@ def act(r, p, m, now, rng):
 
 
 async def dispatch(r, p, m, clock=time.monotonic, rng=SystemRandom()):
-    async with r.teams[p.team].lock if p.team in r.teams else r.lock:
+    # Global phase changes also reset votes, locks and credits for all teams.
+    from contextlib import AsyncExitStack
+
+    async with AsyncExitStack() as stack:
+        if m.type in ("NEXT_ROUND", "END_GAME", "PLAY_AGAIN", "START_GAME"):
+            await stack.enter_async_context(r.lock)
+            for team in r.teams.values():
+                await stack.enter_async_context(team.lock)
+        else:
+            await stack.enter_async_context(
+                r.teams[p.team].lock if p.team in r.teams else r.lock
+            )
         if m.request_id in p.seen:
             return (*p.seen[m.request_id], True)
         try:

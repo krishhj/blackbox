@@ -1,6 +1,7 @@
+import json
 from pathlib import Path
 from random import Random
-import json
+
 from .machines import Card, rules
 from .puzzle_generator import Puzzle
 

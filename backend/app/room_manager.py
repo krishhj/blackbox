@@ -1,5 +1,7 @@
+import secrets
+import time
+
 from .models import Player, Room
-import secrets, time
 
 rooms = {}
 
@@ -23,6 +25,7 @@ def create(settings):
             break
     p = Player(settings.nickname, disconnected_at=time.monotonic())
     rooms[code] = Room(code, p.id, settings, {p.id: p}, time.monotonic())
+    rooms[code].created_at = rooms[code].last_activity
     return rooms[code], p
 
 

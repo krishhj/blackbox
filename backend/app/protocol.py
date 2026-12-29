@@ -1,5 +1,6 @@
-from pydantic import BaseModel, ConfigDict, Field, AfterValidator
 from typing import Annotated, Literal
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 
 def clean(s):
@@ -18,7 +19,7 @@ class Strict(BaseModel):
 
 class Settings(Strict):
     nickname: Nick
-    mode: Literal["casual", "tournament"] = "casual"
+    mode: Literal["casual", "tournament", "solo"] = "casual"
     host_only: bool = True
     scramble: bool = True
     rounds: Literal[1, 3, 5] = 3
@@ -44,6 +45,7 @@ class Message(Strict):
         "START_GAME",
         "SHARE_CLUE",
         "RUN_EXPERIMENT",
+        "SUGGEST_EXPERIMENT",
         "TOGGLE_MARK",
         "CAST_VOTE",
         "NEXT_ROUND",

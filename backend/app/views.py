@@ -1,7 +1,8 @@
+from dataclasses import asdict
+
+from .game_engine import eligible, majority
 from .machines import SYMBOLS
 from .tournament import ranking
-from .game_engine import majority, eligible
-from dataclasses import asdict
 
 
 def view(r, p, now):
@@ -46,6 +47,14 @@ def view(r, p, now):
         difficulty=d.difficulty if d else r.settings.difficulty,
     )
     reveal = s in ("ROUND_RESULTS", "FINISHED")
+    if s == "FINISHED":
+        data["awards"] = {}
+        for award in p.awards:
+            top = max(q.awards[award] for q in r.players.values())
+            if top:
+                data["awards"][award] = [
+                    q.name for q in r.players.values() if q.awards[award] == top
+                ]
     if reveal:
         data["ranking"] = ranking(r.teams.values())
     if not t or s not in ("ACTIVE", "ROUND_RESULTS"):
@@ -71,6 +80,10 @@ def view(r, p, now):
         team=t.name,
         cards=[dict(id=k, **card.public()) for k, card in h.cards.items()],
         clues=clues,
+        suggestions=[
+            dict(id=k, **{**v, "likes": list(v["likes"])})
+            for k, v in t.suggestions.items()
+        ],
         marks=sorted(t.marks),
         votes=dict(t.votes),
         needed=majority(t.votes, eligible(r, t, now))[0],
