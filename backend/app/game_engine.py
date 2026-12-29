@@ -5,3 +5,155 @@ def majority(votes, eligible):
     threshold = len(eligible) // 2 + 1
     counts = Counter(votes[i] for i in eligible if i in votes)
     return threshold, next((k for k, n in counts.items() if n >= threshold), None)
+
+
+from .models import Team, Experiment, Round
+from .puzzle_generator import generate, levels
+from .machines import SYMBOLS
+from .room_manager import check, Error
+from .scoring import score
+from random import SystemRandom
+import time
+
+
+def eligible(r, t, now):
+    return t.ids
+
+
+def countdown(r, now, rng):
+    s = r.settings
+    num = r.round.number + 1 if r.round else 1
+    level = list(levels)[min(num - 1, 2)] if s.difficulty == "ramp" else s.difficulty
+    duration = s.duration or levels[level][4]
+    puzzle = generate(
+        level, max(3, max(len(t.ids) for t in r.teams.values())), rng.getrandbits(128)
+    )
+    for t in r.teams.values():
+        t.puzzle = puzzle
+        t.credits = levels[level][3]
+        t.log.clear()
+        t.shared.clear()
+        t.marks.clear()
+        t.votes.clear()
+        t.choice = ""
+    r.round = Round(num, level, now + 3, now + 3 + duration)
+    r.status = "COUNTDOWN"
+    r.deadline = now + 3
+
+
+def finish_team(r, t, choice, now):
+    t.choice = choice
+    d = r.round
+    t.taken = min(d.ends_at, now) - d.starts_at
+    t.points = score(choice == t.puzzle.truth, t.credits, d.ends_at - now)
+    t.score += t.points
+    t.correct += int(t.points > 0)
+    t.used += len(t.log)
+    t.elapsed += t.taken
+    if all(team.choice for team in r.teams.values()):
+        r.status = "ROUND_RESULTS"
+        r.deadline = now + 30
+
+
+def advance(r, now, rng):
+    if r.round.number == r.settings.rounds:
+        r.status = "FINISHED"
+        r.deadline = 0
+    else:
+        countdown(r, now, rng)
+
+
+def tick(r, now, rng=SystemRandom()):
+    if not r.deadline or now < r.deadline:
+        return
+    if r.status == "COUNTDOWN":
+        r.status = "ACTIVE"
+        r.deadline = r.round.ends_at
+        return "ROUND_STARTED"
+    if r.status == "ACTIVE":
+        for t in r.teams.values():
+            if not t.choice:
+                finish_team(r, t, "timeout", now)
+        return "ROUND_ENDED"
+    if r.status == "ROUND_RESULTS":
+        advance(r, now, rng)
+        return "GAME_ENDED" if r.status == "FINISHED" else "GAME_STARTED"
+
+
+def act(r, p, m, now, rng):
+    a = m.type
+    b = m.payload
+    s = r.status
+    t = r.teams.get(p.team)
+    check(m.round_id == (r.round.id if r.round else None), "STALE")
+    if a in ("START_GAME", "NEXT_ROUND", "PLAY_AGAIN"):
+        check(p.id == r.host, "HOST")
+    if a == "PLAYER_READY" and s == "LOBBY":
+        p.ready = not p.ready
+        return "ROOM_UPDATED"
+    if a == "START_GAME" and s == "LOBBY":
+        check(len(r.players) >= 2)
+        check(b.confirm or all(q.ready for q in r.players.values()), "READY")
+        r.teams = {"Cipher": Team("Cipher", list(r.players))}
+        for q in r.players.values():
+            q.team = "Cipher"
+        countdown(r, now, rng)
+        return "GAME_STARTED"
+    if a == "NEXT_ROUND" and s == "ROUND_RESULTS":
+        advance(r, now, rng)
+        return "GAME_ENDED" if r.status == "FINISHED" else "GAME_STARTED"
+    if a == "PLAY_AGAIN" and s == "FINISHED":
+        r.status = "LOBBY"
+        r.teams = {}
+        r.round = None
+        for q in r.players.values():
+            q.ready = False
+            q.team = ""
+        return "ROOM_UPDATED"
+    check(s == "ACTIVE" and now < r.round.ends_at and t and not t.choice)
+    h = t.puzzle
+    key = b.id
+    if a == "SHARE_CLUE":
+        check(
+            key
+            in [str(i) for i in range(len(h.clues)) if t.ids[i % len(t.ids)] == p.id]
+        )
+        t.shared.add(key)
+        return "CLUE_SHARED"
+    if a == "RUN_EXPERIMENT":
+        check(b.inputs)
+        x = tuple(SYMBOLS.index(i) for i in b.inputs)
+        check(max(x) < levels[r.round.difficulty][0])
+        check(
+            not any(e.inputs == b.inputs for e in t.log)
+            and not any(h.clues[int(k)] == x for k in t.shared),
+            "REPEAT",
+        )
+        check(t.credits > 0, "EMPTY")
+        t.log.append(Experiment(b.inputs, h.cards[h.truth].run(x), p.name, now))
+        t.credits -= 1
+        return "EXPERIMENT_RESULT"
+    check(key in h.cards, "CARD")
+    if a == "TOGGLE_MARK":
+        t.marks.symmetric_difference_update([key])
+        return "MARKS_UPDATED"
+    if a == "CAST_VOTE":
+        t.votes[p.id] = key
+        _, winner = majority(t.votes, eligible(r, t, now))
+        if winner:
+            finish_team(r, t, winner, now)
+            return "ROUND_ENDED" if r.status == "ROUND_RESULTS" else "TEAM_LOCKED"
+        return "VOTE_UPDATED"
+    raise Error("ILLEGAL")
+
+
+async def dispatch(r, p, m, clock=time.monotonic, rng=SystemRandom()):
+    async with r.teams[p.team].lock if p.team in r.teams else r.lock:
+        if m.request_id in p.seen:
+            return (*p.seen[m.request_id], True)
+        try:
+            result = (act(r, p, m, clock(), rng), None)
+        except Error as err:
+            result = ("ERROR", str(err))
+        p.seen[m.request_id] = result
+        return (*result, False)

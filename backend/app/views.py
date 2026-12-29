@@ -1,0 +1,71 @@
+from .machines import SYMBOLS
+from .tournament import ranking
+from .game_engine import majority, eligible
+from dataclasses import asdict
+
+
+def view(r, p, now):
+    s = r.status
+    d = r.round
+    t = r.teams.get(p.team)
+    data = dict(
+        code=r.code,
+        me=p.id,
+        host=r.host,
+        status=s,
+        mode=r.settings.mode,
+        rounds=r.settings.rounds,
+        players=[
+            dict(
+                id=q.id, name=q.name, team=q.team, ready=q.ready, connected=q.connected
+            )
+            for q in r.players.values()
+        ],
+        round_id=d.id if d else None,
+        number=d.number if d else 0,
+        server_now=now,
+        ends_at=r.deadline,
+        difficulty=d.difficulty if d else r.settings.difficulty,
+    )
+    reveal = s in ("ROUND_RESULTS", "FINISHED")
+    if reveal:
+        data["ranking"] = ranking(r.teams.values())
+    if not t or s not in ("ACTIVE", "ROUND_RESULTS"):
+        return data
+    h = t.puzzle
+    truth = h.cards[h.truth]
+    clues = []
+    for i, x in enumerate(h.clues):
+        owner = t.ids[i % len(t.ids)]
+        shared = str(i) in t.shared
+        if reveal or shared or owner == p.id:
+            clue = dict(
+                id=str(i),
+                inputs=[SYMBOLS[j] for j in x],
+                output=truth.run(x),
+                shared=shared,
+                name=r.players[owner].name,
+            )
+            if reveal:
+                clue["math"] = truth.explain(x)
+            clues.append(clue)
+    data.update(
+        team=t.name,
+        cards=[dict(id=k, **card.public()) for k, card in h.cards.items()],
+        clues=clues,
+        marks=sorted(t.marks),
+        votes=t.votes,
+        needed=majority(t.votes, eligible(r, t, now))[0],
+        credits=t.credits,
+        log=[asdict(e) for e in t.log],
+        locked=bool(t.choice),
+    )
+    if reveal:
+        data.update(
+            answer=h.truth,
+            choice=t.choice,
+            points=t.points,
+            taken=round(t.taken, 1),
+            best=[SYMBOLS[i] for i in h.best()],
+        )
+    return data

@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: blackbox-lab
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz

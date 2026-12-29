@@ -1,0 +1,31 @@
+@import "tailwindcss";
+@import "@fontsource/chakra-petch/700.css";
+@import "@fontsource/atkinson-hyperlegible/400.css";
+@import "@fontsource/nixie-one/400.css";
+:root{--bg:#0C262E;--well:#081B21;--panel:#153C45;--edge:#2B5C64;--text:#EAF2EC;--muted:#A7C4BF;--amber:#FFB547;--circle:#FF6B6B;--diamond:#55A8FF;--triangle:#4FD89A;--square:#B794FF;--danger:#FF8A80;background:var(--bg);color:var(--text);font:16px/1.4 'Atkinson Hyperlegible',sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1400px;margin:auto;padding:0 12px 24px;overflow-wrap:anywhere}
+.row{display:flex;align-items:center;gap:8px}
+header{height:62px;font:700 18px 'Chakra Petch',sans-serif}
+header a{display:flex;align-items:center;min-height:44px}
+.sheet,.console{display:grid;gap:12px;max-width:500px;margin:4vh auto}
+button,.btn,input,select{display:grid;place-items:center;border:1px solid var(--edge);border-radius:7px;min-height:44px;min-width:44px;padding:6px 10px;background:var(--panel);font:700 16px 'Chakra Petch',sans-serif;cursor:pointer}
+input,select{width:100%;background:var(--well);margin-top:4px}
+button:hover,.btn:hover,[aria-pressed=true]{border-color:var(--triangle)}
+button:disabled{opacity:.55;cursor:default}
+.main{background:var(--amber);color:var(--well)}
+h1,h2{font:700 52px/1.1 'Chakra Petch',sans-serif}
+h2{font-size:24px;margin:10px 0}
+article{padding:12px;background:var(--panel);margin-bottom:8px;border-radius:8px}
+article p{margin:8px 0}
+article button{background:var(--well)}
+small,p{color:var(--muted)}
+.machine{background:var(--panel);padding:16px;border-radius:14px;border:2px solid var(--edge)}
+.slots{display:grid;grid-template-columns:repeat(3,1fr) .4fr 1.5fr;align-items:center;text-align:center;gap:6px;margin-top:8px}
+.slots span,output{display:grid;place-items:center;height:58px;background:var(--well);border-radius:8px}
+output{color:var(--amber);font:32px 'Nixie One',serif}
+.console{margin:12px auto;gap:8px}
+nav button{flex:1}
+.hide{display:none}
+.error{color:var(--danger);position:fixed;z-index:10;left:5%;width:90%;background:var(--well)}
+progress{position:fixed;top:0;left:0;height:4px;width:100%}
+@media(min-width:1024px){.play{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:24px;align-items:start}.hide{display:block}.console{grid-column:2;width:100%}.evidence{grid-column:1;grid-row:1}.play nav{display:none}}
