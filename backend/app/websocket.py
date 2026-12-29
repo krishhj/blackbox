@@ -59,6 +59,8 @@ def broadcast(r, event, actor=None, request_id=None, only=False):
             )
             and actor.team != p.team
         ):
+            if p.id == r.host and event in ("VOTE_UPDATED", "TEAM_LOCKED"):
+                send(p, "ROOM_UPDATED", state=view(r, p, now))
             continue
         send(
             p,
@@ -148,7 +150,17 @@ async def socket(ws: WebSocket, code: str):
                 if a == "PING":
                     send(p, "PONG", server_now=time.monotonic())
                     continue
+                if p.id not in r.players:
+                    return
                 event, err, repeat = await dispatch(r, p, m)
+                if (
+                    not err
+                    and not repeat
+                    and a == "KICK_PLAYER"
+                    and b.id in connections
+                ):
+                    victim = connections[b.id][0]
+                    await victim.close(code=4003)
                 if err:
                     send(
                         p,

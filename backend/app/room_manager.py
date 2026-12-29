@@ -26,6 +26,20 @@ def create(settings):
     return rooms[code], p
 
 
+def participants(r):
+    return [
+        i
+        for i in r.players
+        if not (
+            r.settings.mode == "tournament" and r.settings.host_only and i == r.host
+        )
+    ]
+
+
+def capacity(r):
+    return 60 if r.settings.mode == "tournament" else 6
+
+
 def join(r, name):
     check(r.status == "LOBBY", "STARTED")
     check(name)
@@ -33,7 +47,7 @@ def join(r, name):
         all(x.name.casefold() != name.casefold() for x in r.players.values()),
         "DUPLICATE",
     )
-    check(len(r.players) < 6, "FULL")
+    check(len(participants(r)) < capacity(r), "FULL")
     p = Player(name)
     r.players[p.id] = p
     return p

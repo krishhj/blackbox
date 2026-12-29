@@ -11,6 +11,8 @@ from .models import Team, Experiment, Round
 from .puzzle_generator import generate, levels
 from .machines import SYMBOLS
 from .room_manager import check, Error
+from .tournament import assign
+from .room_manager import participants
 from .scoring import score
 from random import SystemRandom
 import time
@@ -29,7 +31,9 @@ def countdown(r, now, rng):
         level, max(3, max(len(t.ids) for t in r.teams.values())), rng.getrandbits(128)
     )
     for t in r.teams.values():
-        t.puzzle = puzzle
+        t.puzzle = (
+            puzzle.shuffle(rng) if s.mode == "tournament" and s.scramble else puzzle
+        )
         t.credits = levels[level][3]
         t.log.clear()
         t.shared.clear()
@@ -52,7 +56,7 @@ def finish_team(r, t, choice, now):
     t.elapsed += t.taken
     if all(team.choice for team in r.teams.values()):
         r.status = "ROUND_RESULTS"
-        r.deadline = now + 30
+        r.deadline = now + 30 if r.settings.mode == "casual" else 0
 
 
 def advance(r, now, rng):
@@ -86,14 +90,44 @@ def act(r, p, m, now, rng):
     s = r.status
     t = r.teams.get(p.team)
     check(m.round_id == (r.round.id if r.round else None), "STALE")
-    if a in ("START_GAME", "NEXT_ROUND", "PLAY_AGAIN"):
+    if a in ("START_GAME", "NEXT_ROUND", "PLAY_AGAIN", "KICK_PLAYER", "END_GAME"):
         check(p.id == r.host, "HOST")
+    if a == "KICK_PLAYER" and s == "LOBBY":
+        check(b.id in r.players and b.id != r.host)
+        del r.players[b.id]
+        return "ROOM_UPDATED"
+    if (
+        a == "END_GAME"
+        and r.settings.mode == "tournament"
+        and s not in ("LOBBY", "FINISHED")
+    ):
+        if s in ("ACTIVE", "COUNTDOWN"):
+            for team in r.teams.values():
+                if not team.choice:
+                    finish_team(r, team, "timeout", r.round.ends_at)
+        r.status = "FINISHED"
+        r.deadline = 0
+        return "GAME_ENDED"
+    if a == "NEXT_ROUND" and s == "TEAM_REVEAL":
+        countdown(r, now, rng)
+        return "GAME_STARTED"
     if a == "PLAYER_READY" and s == "LOBBY":
         p.ready = not p.ready
         return "ROOM_UPDATED"
     if a == "START_GAME" and s == "LOBBY":
-        check(len(r.players) >= 2)
-        check(b.confirm or all(q.ready for q in r.players.values()), "READY")
+        ids = participants(r)
+        tournament = r.settings.mode == "tournament"
+        check(len(ids) >= (4 if tournament else 2))
+        check(b.confirm or all(r.players[i].ready for i in ids), "READY")
+        if tournament:
+            r.teams = {
+                name: Team(name, members) for name, members in assign(ids, rng).items()
+            }
+            for name, team in r.teams.items():
+                for i in team.ids:
+                    r.players[i].team = name
+            r.status = "TEAM_REVEAL"
+            return "GAME_STARTED"
         r.teams = {"Cipher": Team("Cipher", list(r.players))}
         for q in r.players.values():
             q.team = "Cipher"

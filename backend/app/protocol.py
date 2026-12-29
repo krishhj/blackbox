@@ -18,7 +18,9 @@ class Strict(BaseModel):
 
 class Settings(Strict):
     nickname: Nick
-    mode: Literal["casual"] = "casual"
+    mode: Literal["casual", "tournament"] = "casual"
+    host_only: bool = True
+    scramble: bool = True
     rounds: Literal[1, 3, 5] = 3
     difficulty: Literal["ramp", "beginner", "intermediate", "advanced"] = "ramp"
     duration: Literal[0, 60, 90, 120] = 0
@@ -46,6 +48,8 @@ class Message(Strict):
         "CAST_VOTE",
         "NEXT_ROUND",
         "PLAY_AGAIN",
+        "KICK_PLAYER",
+        "END_GAME",
         "PING",
     ]
     request_id: str = Field(min_length=1, max_length=80)

@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from .websocket import heartbeat, socket
 from .protocol import Settings
-from .room_manager import create, rooms, Error
+from .room_manager import create, rooms, Error, participants, capacity
 
 
 @asynccontextmanager
@@ -28,6 +28,8 @@ def health():
 @app.post("/api/rooms")
 async def new(settings: Settings):
     try:
+        if settings.mode == "tournament" and settings.rounds == 1:
+            raise HTTPException(422, "Choose 3 or 5 rounds.")
         r, p = create(settings)
     except Error:
         raise HTTPException(503, "Room limit reached.")
@@ -38,7 +40,8 @@ async def new(settings: Settings):
 async def exists(code: str):
     r = rooms.get(code)
     return dict(
-        exists=bool(r), joinable=bool(r and r.status == "LOBBY" and len(r.players) < 6)
+        exists=bool(r),
+        joinable=bool(r and r.status == "LOBBY" and len(participants(r)) < capacity(r)),
     )
 
 

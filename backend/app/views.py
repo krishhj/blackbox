@@ -14,6 +14,24 @@ def view(r, p, now):
         host=r.host,
         status=s,
         mode=r.settings.mode,
+        hostOnly=r.settings.mode == "tournament" and r.settings.host_only,
+        dashboard=[
+            dict(
+                name=team.name,
+                phase=(
+                    "Locked"
+                    if team.choice
+                    else "Voting"
+                    if team.votes
+                    else "Experimenting"
+                )
+                if s == "ACTIVE"
+                else "",
+            )
+            for team in r.teams.values()
+        ]
+        if p.id == r.host or s == "TEAM_REVEAL"
+        else [],
         rounds=r.settings.rounds,
         players=[
             dict(
