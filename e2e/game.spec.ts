@@ -4,6 +4,8 @@ import {
   type Page,
   type Browser,
 } from "../frontend/node_modules/@playwright/test/index.mjs";
+import jsQR from "../frontend/node_modules/jsqr/dist/jsQR.js";
+import { PNG } from "../frontend/node_modules/pngjs/lib/png.js";
 const button = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true });
 async function open(b: Browser, width = 1200) {
@@ -22,10 +24,17 @@ async function lobby(b: Browser, n: number, tournament = false) {
   else await h.getByLabel("Rounds").selectOption("1");
   await button(h, "Create room").click();
   const code = await h.locator("h1").innerText();
+  const png = PNG.sync.read(await h.locator(".sheet > svg").screenshot());
+  const invite = jsQR(
+    new Uint8ClampedArray(png.data),
+    png.width,
+    png.height,
+  )?.data;
+  expect(invite).toBe(new URL("/join/" + code, h.url()).href);
   const players = await Promise.all(
     Array.from({ length: n }, async (_, i) => {
       const p = await open(b, i === 0 ? 360 : 1200);
-      await p.goto(i === 0 ? "/join" : "/join/" + code);
+      await p.goto(i === 0 ? "/join" : i === 1 ? invite! : "/join/" + code);
       if (!i) await p.getByLabel("Room code").fill(code);
       await p.getByLabel("Nickname").fill("Player" + i);
       await button(p, "Join room").click();

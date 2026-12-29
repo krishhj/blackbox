@@ -85,7 +85,7 @@ def view(r, p, now):
             for k, v in t.suggestions.items()
         ],
         marks=sorted(t.marks),
-        votes=dict(t.votes),
+        votes={i: t.votes[i] for i in eligible(r, t, now) if i in t.votes},
         needed=majority(t.votes, eligible(r, t, now))[0],
         credits=t.credits,
         log=[asdict(e) for e in t.log],
