@@ -72,7 +72,7 @@ def view(r, p, now):
         cards=[dict(id=k, **card.public()) for k, card in h.cards.items()],
         clues=clues,
         marks=sorted(t.marks),
-        votes=t.votes,
+        votes=dict(t.votes),
         needed=majority(t.votes, eligible(r, t, now))[0],
         credits=t.credits,
         log=[asdict(e) for e in t.log],

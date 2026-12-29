@@ -1,4 +1,5 @@
-import asyncio, time, json, os
+import asyncio, time, os
+from contextlib import AsyncExitStack
 from fastapi import WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 from .protocol import Message
@@ -86,7 +87,10 @@ async def heartbeat():
                     if p.connected:
                         asyncio.create_task(connections[p.id][0].close(code=1001))
                 continue
-            event = tick(r, now)
+            async with AsyncExitStack() as stack:
+                for team in r.teams.values():
+                    await stack.enter_async_context(team.lock)
+                event = tick(r, now)
             if event:
                 broadcast(r, event)
 
@@ -136,6 +140,7 @@ async def socket(ws: WebSocket, code: str):
                     connections[p.id] = (ws, q)
                     task = asyncio.create_task(writer(ws, q))
                     p.connected = True
+                    p.connected_at = time.monotonic()
                     send(
                         p,
                         "STATE_SNAPSHOT",
@@ -186,4 +191,5 @@ async def socket(ws: WebSocket, code: str):
         if p and connections.get(p.id, (None,))[0] == ws:
             del connections[p.id]
             p.connected = False
+            p.disconnected_at = time.monotonic()
             broadcast(r, "ROOM_UPDATED")

@@ -21,7 +21,7 @@ def create(settings):
         )
         if code not in rooms:
             break
-    p = Player(settings.nickname)
+    p = Player(settings.nickname, disconnected_at=time.monotonic())
     rooms[code] = Room(code, p.id, settings, {p.id: p}, time.monotonic())
     return rooms[code], p
 

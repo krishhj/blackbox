@@ -14,6 +14,8 @@ class Player:
     token: str = field(default_factory=token_urlsafe)
     ready: bool = False
     connected: bool = False
+    disconnected_at: float = 0
+    connected_at: float = 0
     team: str = ""
     seen: dict = field(default_factory=dict)
 
@@ -42,6 +44,7 @@ class Team:
     marks: set = field(default_factory=set)
     shared: set = field(default_factory=set)
     log: list = field(default_factory=list)
+    voter_count: int = -1
     choice: str = ""
     taken: float = 0
     points: int = 0

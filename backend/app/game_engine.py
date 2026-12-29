@@ -19,7 +19,11 @@ import time
 
 
 def eligible(r, t, now):
-    return t.ids
+    return [
+        i
+        for i in t.ids
+        if r.players[i].connected or now - r.players[i].disconnected_at < 15
+    ]
 
 
 def countdown(r, now, rng):
@@ -40,6 +44,7 @@ def countdown(r, now, rng):
         t.marks.clear()
         t.votes.clear()
         t.choice = ""
+        t.voter_count = len(t.ids)
     r.round = Round(num, level, now + 3, now + 3 + duration)
     r.status = "COUNTDOWN"
     r.deadline = now + 3
@@ -68,8 +73,55 @@ def advance(r, now, rng):
 
 
 def tick(r, now, rng=SystemRandom()):
+    host = r.players[r.host]
+    event = None
+    absent = not host.connected and now - host.disconnected_at >= 30
+    if absent and r.settings.mode == "casual":
+        new = min(
+            (p for p in r.players.values() if p.connected),
+            key=lambda p: p.connected_at,
+            default=None,
+        )
+        if new:
+            r.host = new.id
+            event = "HOST_CHANGED"
+    if r.status in ("TEAM_REVEAL", "ROUND_RESULTS") and r.settings.mode == "tournament":
+        if absent and not r.deadline:
+            r.deadline = now + 20
+            event = "ROOM_UPDATED"
+        if not absent and r.deadline:
+            r.deadline = 0
+            event = "ROOM_UPDATED"
+    if r.status == "ACTIVE" and now < r.deadline:
+        for team in r.teams.values():
+            if team.choice:
+                continue
+            for i in range(len(team.puzzle.clues)):
+                owner = r.players[team.ids[i % len(team.ids)]]
+                if (
+                    not owner.connected
+                    and now - owner.disconnected_at >= 10
+                    and str(i) not in team.shared
+                ):
+                    team.shared.add(str(i))
+                    event = "ROOM_UPDATED"
+            live = eligible(r, team, now)
+            if team.voter_count != len(live):
+                team.voter_count = len(live)
+                event = "ROOM_UPDATED"
+            _, winner = majority(team.votes, live)
+            if winner or (not live and r.settings.mode == "tournament"):
+                finish_team(
+                    r, team, winner or "timeout", now if winner else r.round.ends_at
+                )
+                event = "ROUND_ENDED" if r.status == "ROUND_RESULTS" else "ROOM_UPDATED"
+                if r.status == "ROUND_RESULTS":
+                    return event
     if not r.deadline or now < r.deadline:
-        return
+        return event
+    if r.status == "TEAM_REVEAL":
+        countdown(r, now, rng)
+        return "GAME_STARTED"
     if r.status == "COUNTDOWN":
         r.status = "ACTIVE"
         r.deadline = r.round.ends_at
