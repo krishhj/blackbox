@@ -91,7 +91,9 @@ function App() {
       )}
       {page === "room" ? (
         s ? (
-          <Room s={s} send={send} />
+          <fieldset className="contents" disabled={busy} aria-busy={busy}>
+            <Room s={s} send={send} />
+          </fieldset>
         ) : (
           <p>{!err && "Waking up the lab. This can take about a minute."}</p>
         )

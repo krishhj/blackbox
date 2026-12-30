@@ -101,7 +101,8 @@ export function Room({ s, send }: Props) {
         <small>Room code</small>
         <h1>{s.code}</h1>
         <p>
-          {tour ? "Tournament" : "Casual"} · {s.rounds} rounds · {s.difficulty}
+          {tour ? "Tournament" : "Casual"} · {s.rounds}{" "}
+          {s.rounds === 1 ? "round" : "rounds"} · {s.difficulty}
         </p>
         <QRCodeSVG value={url} size={148} marginSize={4} title="Scan to join" />
         <div className="row">

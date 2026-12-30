@@ -52,6 +52,6 @@ python scripts/load_test.py
 ## Deploy and limits
 On Render select **New → Blueprint**, connect GitHub, grant access to **krishhj/blackbox**, choose **main**, review the free Docker service in `render.yaml` and apply. Keep one instance. Check `/healthz` and run `(cd frontend && BASE_URL=https://blackbox-lab.onrender.com npx playwright test -g solo)`.
 
-Rooms expire after 30 idle minutes and disappear on restart or redeploy. No database or accounts. Local macOS arm64 loopback with one worker, 60 simulated players plus a host, 15 teams and three rounds measured 180 experiment acknowledgements, median 27.7 ms, p95 43.3 ms, maximum 44.7 ms, zero errors. Real phones and Render capacity remain unverified.
+Rooms expire after 30 idle minutes and disappear on restart or redeploy. No database or accounts. Local macOS arm64 loopback with one worker, 60 simulated players plus a host, 15 teams and three rounds measured 180 experiment acknowledgements, median 27.7 ms, p95 43.3 ms, maximum 44.7 ms, zero errors. The same test from this Mac to the free Render service completed all 180 requests with zero errors, median 500.5 ms, p95 856.1 ms and maximum 1088.4 ms. These results cover one simulated tournament per environment. Real phones remain unverified.
 
 Five-round ramps stay advanced after round three. Removal is available in the lobby. The best test minimizes expected remaining candidates after clues. Award ties are shared. Scaling beyond one instance would require shared state, atomic updates and Redis pub/sub.
