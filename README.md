@@ -1,9 +1,9 @@
 # BlackBox
 **Different clues. Limited experiments. One hidden truth.** Reverse engineer the unknown in a cooperative browser game. Each player has private evidence about a machine that turns two or three symbols into a number.
 
-[Temporary live demo](https://d74896fa7c7e47.app.lhr.life) · [Interview walkthrough](docs/WALKTHROUGH.md) · [Phone checklist](docs/MANUAL_TESTING.md)
+[Play BlackBox](https://blackbox-lab.onrender.com) · [Interview walkthrough](docs/WALKTHROUGH.md) · [Phone checklist](docs/MANUAL_TESTING.md)
 
-The preview is a throttled tunnel to a development Mac. It can rotate or expire. Permanent Render deployment awaits sign-in. A sleeping free server can take about a minute to wake.
+The game runs on Render’s free plan. The first visit after inactivity can take about a minute while the server wakes up.
 
 ## How to play
 1. **Gather your team.** Share the room code. Everyone joins on their own phone.
@@ -50,7 +50,7 @@ python scripts/load_test.py
 ```
 
 ## Deploy and limits
-On Render select **New → Blueprint**, connect GitHub, grant access to **krishhj/blackbox**, choose **main**, review the free Docker service in `render.yaml` and apply. Keep one instance. Check `/healthz` and run `(cd frontend && BASE_URL=https://YOUR-HOST npx playwright test -g solo)` with the assigned URL.
+On Render select **New → Blueprint**, connect GitHub, grant access to **krishhj/blackbox**, choose **main**, review the free Docker service in `render.yaml` and apply. Keep one instance. Check `/healthz` and run `(cd frontend && BASE_URL=https://blackbox-lab.onrender.com npx playwright test -g solo)`.
 
 Rooms expire after 30 idle minutes and disappear on restart or redeploy. No database or accounts. Local macOS arm64 loopback with one worker, 60 simulated players plus a host, 15 teams and three rounds measured 180 experiment acknowledgements, median 27.7 ms, p95 43.3 ms, maximum 44.7 ms, zero errors. Real phones and Render capacity remain unverified.
 
